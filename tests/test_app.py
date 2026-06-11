@@ -1,3 +1,4 @@
+import hashlib
 import io
 import os
 import shutil
@@ -70,6 +71,52 @@ def test_download_and_delete(client):
     deleted = client.delete("/files/doc.txt")
     assert deleted.status_code == 200
     assert client.get("/files/doc.txt").status_code == 404
+
+
+def test_upload_returns_sha256(client):
+    payload = b"integrity matters"
+    r = client.post(
+        "/upload",
+        data={"file": (io.BytesIO(payload), "chk.txt")},
+        content_type="multipart/form-data",
+    )
+    body = r.get_json()
+    assert body["sha256"] == hashlib.sha256(payload).hexdigest()
+
+
+def test_file_detail_endpoint(client):
+    payload = b"detail me"
+    client.post(
+        "/upload",
+        data={"file": (io.BytesIO(payload), "one.txt")},
+        content_type="multipart/form-data",
+    )
+    r = client.get("/api/files/one.txt")
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body["filename"] == "one.txt"
+    assert body["sha256"] == hashlib.sha256(payload).hexdigest()
+
+    assert client.get("/api/files/missing.txt").status_code == 404
+
+
+def test_stats_endpoint(client):
+    client.post(
+        "/upload",
+        data={"file": (io.BytesIO(b"abc"), "a.txt")},
+        content_type="multipart/form-data",
+    )
+    client.post(
+        "/upload",
+        data={"file": (io.BytesIO(b"defgh"), "b.txt")},
+        content_type="multipart/form-data",
+    )
+    stats = client.get("/api/stats").get_json()
+    assert stats["count"] == 2
+    assert stats["total_bytes"] == 8
+    assert stats["total_human"] == "8 B"
+    assert stats["by_type"]["text"]["count"] == 2
+    assert stats["by_type"]["text"]["bytes"] == 8
 
 
 def test_human_size():

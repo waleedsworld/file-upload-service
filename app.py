@@ -59,13 +59,28 @@ def generate_safe_filename(original_filename):
     return final_name
 
 
-def file_record(filename):
-    """Build the metadata dict for a single stored file."""
+def file_checksum(filepath):
+    """Compute the SHA-256 hex digest of a stored file, streaming to keep
+    memory flat even for large (100MB) uploads."""
+    digest = hashlib.sha256()
+    with open(filepath, 'rb') as fh:
+        for chunk in iter(lambda: fh.read(65536), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def file_record(filename, with_checksum=False):
+    """Build the metadata dict for a single stored file.
+
+    Hashing is opt-in (with_checksum): the list view stays cheap, while the
+    single-file view and upload response expose a SHA-256 digest so callers
+    can verify integrity of what actually landed on disk.
+    """
     filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
     stat = os.stat(filepath)
     mime, _ = mimetypes.guess_type(filename)
     base_url = request.host_url.rstrip('/')
-    return {
+    record = {
         'filename': filename,
         'url': f"{base_url}/files/{filename}",
         'size': stat.st_size,
@@ -76,6 +91,9 @@ def file_record(filename):
             stat.st_mtime, tz=timezone.utc
         ).isoformat(),
     }
+    if with_checksum:
+        record['sha256'] = file_checksum(filepath)
+    return record
 
 
 def list_files():
@@ -103,7 +121,7 @@ def upload_file():
         filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
         file.save(filepath)
 
-        record = file_record(filename)
+        record = file_record(filename, with_checksum=True)
         record.update({'success': True, 'original_filename': file.filename})
         return jsonify(record), 200
 
@@ -115,6 +133,36 @@ def upload_file():
 def api_files():
     files = list_files()
     return jsonify({'files': files, 'count': len(files)}), 200
+
+
+@app.route('/api/files/<path:filename>', methods=['GET'])
+def api_file_detail(filename):
+    """Full metadata for one file, including its SHA-256 checksum for
+    integrity verification."""
+    safe = secure_filename(filename)
+    if not safe or not os.path.isfile(os.path.join(app.config['UPLOAD_FOLDER'], safe)):
+        return jsonify({'error': 'File not found'}), 404
+    return jsonify(file_record(safe, with_checksum=True)), 200
+
+
+@app.route('/api/stats', methods=['GET'])
+def api_stats():
+    """Aggregate stats for the whole vault: file count, total bytes and a
+    breakdown by top-level MIME category (image, text, application, ...)."""
+    files = list_files()
+    total_bytes = sum(f['size'] for f in files)
+    by_type = {}
+    for f in files:
+        category = f['mime'].split('/')[0]
+        bucket = by_type.setdefault(category, {'count': 0, 'bytes': 0})
+        bucket['count'] += 1
+        bucket['bytes'] += f['size']
+    return jsonify({
+        'count': len(files),
+        'total_bytes': total_bytes,
+        'total_human': human_size(total_bytes),
+        'by_type': by_type,
+    }), 200
 
 
 @app.route('/files/<path:filename>', methods=['GET'])
@@ -155,6 +203,16 @@ def api_index():
                 'method': 'GET',
                 'path': '/api/files',
                 'description': 'List every uploaded file with metadata',
+            },
+            'detail': {
+                'method': 'GET',
+                'path': '/api/files/<filename>',
+                'description': 'Metadata for one file, including its SHA-256 checksum',
+            },
+            'stats': {
+                'method': 'GET',
+                'path': '/api/stats',
+                'description': 'Aggregate vault stats: count, total size, breakdown by type',
             },
             'download': {
                 'method': 'GET',
