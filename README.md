@@ -1,10 +1,27 @@
 # DR0P — File Upload Service
 
-A tiny, no-nonsense Flask service that takes **any** file you throw at it and hands back a clean, shareable link — instantly. It ships with a drag-and-drop web console (the *vault*), a JSON API for scripts and CI, automatic filename sanitizing, duplicate-name handling, and human-readable file sizes.
+> Drop a file, get a shareable link. Instantly. No database, no cloud SDK, no sign-up.
 
-No database. No cloud SDK. No sign-up. Just drop a file and get a URL. It's the file host equivalent of "here, hold this."
+[![Python](https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/downloads/)
+[![Flask](https://img.shields.io/badge/Flask-3.0-000000?logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
+[![Tests](https://img.shields.io/badge/tests-pytest-0A9EDC?logo=pytest&logoColor=white)](tests/test_app.py)
+[![Max upload](https://img.shields.io/badge/max%20upload-100%20MB-4c9a2a)](#configuration)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](#license)
+[![No build step](https://img.shields.io/badge/frontend-vanilla%20JS-f7df1e?logo=javascript&logoColor=black)](templates/index.html)
+
+DR0P is a tiny, no-nonsense Flask service that takes **any** file you throw at it and hands back a clean, shareable URL. It ships with a drag-and-drop web console (the *vault*), a JSON API for scripts and CI, automatic filename sanitizing, duplicate-name handling, and human-readable file sizes — all in a single readable `app.py`.
+
+It's the file host equivalent of "here, hold this."
 
 ![DR0P upload console](docs/media/hero.png)
+
+---
+
+## Demo
+
+![DR0P drag-and-drop demo](assets/demo.gif)
+
+> `assets/demo.gif` is a placeholder — record a short screen capture of a drag-and-drop upload and drop it in at that path to replace it.
 
 ---
 
@@ -12,7 +29,7 @@ No database. No cloud SDK. No sign-up. Just drop a file and get a URL. It's the 
 
 - **You need a quick file link.** A screenshot, a build artifact, a PDF — upload it, copy the link, paste it into Slack. Done.
 - **You want it in a script.** One `curl` line uploads and returns JSON with the URL. Great for CI, cron jobs, or "email me the report" bots.
-- **You want to own it.** It's ~200 lines of readable Python. Self-host it anywhere Python runs.
+- **You want to own it.** It's a couple hundred lines of readable Python. Self-host it anywhere Python runs.
 
 ## Features
 
@@ -20,14 +37,15 @@ No database. No cloud SDK. No sign-up. Just drop a file and get a URL. It's the 
 - **Accepts any file type** — images, PDFs, zips, CSVs, whatever. Up to **100 MB** per file (configurable).
 - **Smart filenames** — filenames are sanitized (`secure_filename`), names longer than 100 chars get shortened with a stable hash, and duplicates are auto-numbered (`report.csv`, `report_1.csv`, `report_2.csv`).
 - **Clean JSON API** — `upload`, `list`, `download`, and `delete` endpoints. Everything a script needs.
-- **Human-readable metadata** — every file reports its size as `20.9 KB`, MIME type, and upload timestamp.
-- **Zero dependencies beyond Flask** — no database, no external services, uploads land in a plain `uploads/` folder.
+- **Human-readable metadata** — every file reports its size as `20.9 KB`, MIME type, image flag, and upload timestamp.
+- **Path-traversal safe** — every filename on the way in and out passes through Werkzeug's `secure_filename`.
+- **Zero dependencies beyond Flask** — no database, no external services; uploads land in a plain `uploads/` folder.
 
 ![Mobile view](docs/media/mobile.png)
 
 ---
 
-## Quick start (for total beginners)
+## Quick start
 
 You'll need **Python 3.9 or newer**. Check what you've got:
 
@@ -46,7 +64,7 @@ git clone https://github.com/waleedsworld/file-upload-service.git
 cd file-upload-service
 ```
 
-**2. Create a virtual environment** (a sandbox so this project's packages don't mess with the rest of your system)
+**2. Create a virtual environment** (a sandbox so this project's packages don't touch the rest of your system)
 
 ```bash
 python3 -m venv venv
@@ -55,7 +73,7 @@ source venv/bin/activate        # Windows: venv\Scripts\activate
 
 You'll know it worked when your prompt gets a little `(venv)` badge.
 
-**3. Install the two things it needs**
+**3. Install the dependencies**
 
 ```bash
 pip install -r requirements.txt
@@ -67,7 +85,7 @@ pip install -r requirements.txt
 python app.py
 ```
 
-You'll see Flask boot up. Open **http://localhost:5000** in your browser and you'll land on the DR0P console. Drag a file in. That's the whole thing.
+Flask boots up. Open **http://localhost:5000** in your browser and you'll land on the DR0P console. Drag a file in. That's the whole thing.
 
 > Want a different port? `PORT=8080 python app.py`
 
@@ -75,7 +93,7 @@ You'll see Flask boot up. Open **http://localhost:5000** in your browser and you
 
 ## Using the API
 
-The web UI is just a friendly face over a plain HTTP API. Here's the API directly.
+The web UI is just a friendly face over a plain HTTP API. Here it is directly.
 
 ### Upload a file
 
@@ -124,7 +142,7 @@ curl http://localhost:5000/health
 # {"status": "healthy", "service": "file-upload-service"}
 ```
 
-Full machine-readable endpoint list lives at `GET /api`.
+The full machine-readable endpoint list lives at `GET /api`.
 
 ---
 
@@ -144,7 +162,7 @@ Full machine-readable endpoint list lives at `GET /api`.
 
 ## Running the tests
 
-The service ships with a small pytest suite covering uploads, listing, duplicate handling, download, delete, and the size formatter.
+The service ships with a pytest suite covering uploads, listing, duplicate handling, download, delete, and the size formatter.
 
 ```bash
 pip install pytest
@@ -171,14 +189,53 @@ A couple of knobs near the top of `app.py`:
 
 ---
 
-## How it's built
+## Architecture
 
-- **Flask** for routing and the multipart parsing.
-- **Werkzeug's `secure_filename`** for path-traversal-safe names.
-- **A single `uploads/` directory** for storage — swap in S3/GCS later if you outgrow local disk.
-- **A dependency-free frontend** — one HTML template, vanilla JS, no build step.
+DR0P is deliberately small — one Flask app, one template, one storage directory.
+
+```
+Browser / curl / CI
+        │
+        ▼
+┌───────────────────────────┐
+│          app.py           │
+│  ┌─────────────────────┐  │
+│  │ Flask routes        │  │   /  /upload  /api/files
+│  │                     │  │   /files/<name>  /health  /api
+│  └─────────┬───────────┘  │
+│            │              │
+│  secure_filename() ───────┼──▶ path-traversal-safe names
+│  generate_safe_filename() │    dedupe + hash-shorten
+│  file_record()  ──────────┼──▶ size / mime / timestamp metadata
+│            │              │
+└────────────┼──────────────┘
+             ▼
+        uploads/  (plain files on disk)
+```
+
+- **Flask** handles routing and multipart parsing.
+- **Werkzeug's `secure_filename`** produces path-traversal-safe names on every read and write.
+- **A single `uploads/` directory** is the whole storage layer — swap in S3/GCS later if you outgrow local disk.
+- **A dependency-free frontend** — one HTML template (`templates/index.html`), vanilla JS, no build step.
 
 The whole app is one file (`app.py`) plus one template. Read it top to bottom in five minutes.
+
+---
+
+## Project layout
+
+```
+file-upload-service/
+├── app.py                 # the entire service
+├── requirements.txt       # Flask + Werkzeug
+├── templates/
+│   └── index.html         # drag-and-drop console (vanilla JS)
+├── tests/
+│   └── test_app.py        # pytest suite
+├── docs/media/            # screenshots
+└── assets/
+    └── demo.gif           # demo capture (placeholder)
+```
 
 ---
 
