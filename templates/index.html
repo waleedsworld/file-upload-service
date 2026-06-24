@@ -203,6 +203,7 @@
     <div class="files-head">
       <h3>Vault</h3>
       <span class="count" id="count">0 files</span>
+      <span class="count" id="total" style="color:var(--muted)"></span>
     </div>
     <div class="grid" id="grid">
       <div class="empty">No files yet. Drop something above to get started.</div>
@@ -222,8 +223,17 @@
     const prog = document.getElementById('prog');
     const progBar = document.getElementById('progBar');
     const lastLog = document.getElementById('lastLog');
+    const total = document.getElementById('total');
 
     const log = (msg) => { lastLog.textContent = 'status: ' + msg; };
+
+    // Pull aggregate vault size from /api/stats and show it beside the count.
+    async function refreshStats() {
+      try {
+        const s = await (await fetch('/api/stats')).json();
+        total.textContent = s.count ? '· ' + s.total_human : '';
+      } catch { total.textContent = ''; }
+    }
 
     ['dragenter', 'dragover'].forEach(ev =>
       drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('drag'); }));
@@ -279,6 +289,7 @@
       const data = await res.json();
       const files = data.files || [];
       count.textContent = files.length + (files.length === 1 ? ' file' : ' files');
+      refreshStats();
       if (!files.length) {
         grid.innerHTML = '<div class="empty">No files yet. Drop something above to get started.</div>';
         return;
