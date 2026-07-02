@@ -19,7 +19,9 @@ No database. No cloud SDK. No sign-up. Just drop a file and get a URL. It's the 
 - **Drag-and-drop console** — a keyboard-and-mouse-friendly web UI with live upload progress, image thumbnails, copy-link buttons, and one-click delete.
 - **Accepts any file type** — images, PDFs, zips, CSVs, whatever. Up to **100 MB** per file (configurable).
 - **Smart filenames** — filenames are sanitized (`secure_filename`), names longer than 100 chars get shortened with a stable hash, and duplicates are auto-numbered (`report.csv`, `report_1.csv`, `report_2.csv`).
-- **Clean JSON API** — `upload`, `list`, `download`, and `delete` endpoints. Everything a script needs.
+- **Clean JSON API** — `upload`, `list`, `detail`, `stats`, `download`, and `delete` endpoints. Everything a script needs.
+- **Integrity checksums** — every upload and single-file lookup returns a streaming **SHA-256** digest so you can verify exactly what landed on disk.
+- **Vault stats** — `GET /api/stats` gives a live count, total size, and a breakdown by file type.
 - **Human-readable metadata** — every file reports its size as `20.9 KB`, MIME type, and upload timestamp.
 - **Zero dependencies beyond Flask** — no database, no external services, uploads land in a plain `uploads/` folder.
 
@@ -105,6 +107,25 @@ curl http://localhost:5000/api/files
 
 Returns `{ "files": [ ... ], "count": N }`, newest first.
 
+### Inspect one file (with checksum)
+
+```bash
+curl http://localhost:5000/api/files/yourfile.pdf
+```
+
+Returns the full metadata for a single file plus a `sha256` digest so you
+can verify the bytes that actually landed on disk. The same `sha256` is
+returned in the response of every `POST /upload`.
+
+### Vault stats
+
+```bash
+curl http://localhost:5000/api/stats
+```
+
+Returns `{ "count": N, "total_bytes": ..., "total_human": "...", "by_type": { ... } }`
+— a quick aggregate of everything stored, broken down by MIME category.
+
 ### Download / view a file
 
 ```
@@ -135,6 +156,8 @@ Full machine-readable endpoint list lives at `GET /api`.
 | `GET`    | `/`                 | The drag-and-drop web console             |
 | `POST`   | `/upload`           | Upload a file (multipart, field `file`)   |
 | `GET`    | `/api/files`        | List all files with metadata              |
+| `GET`    | `/api/files/<name>` | One file's metadata + SHA-256 checksum    |
+| `GET`    | `/api/stats`        | Aggregate vault stats by type             |
 | `GET`    | `/files/<filename>` | Download / view a file                    |
 | `DELETE` | `/files/<filename>` | Delete a file                             |
 | `GET`    | `/health`           | Liveness probe                            |
