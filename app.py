@@ -3,7 +3,7 @@ import hashlib
 import mimetypes
 from datetime import datetime, timezone
 
-from flask import Flask, request, jsonify, send_from_directory
+from flask import Flask, request, jsonify, send_from_directory, render_template
 from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
@@ -172,7 +172,7 @@ def api_index():
 
 @app.route('/', methods=['GET'])
 def index():
-    return api_index()
+    return render_template('index.html', max_size=MAX_CONTENT_LENGTH // (1024 * 1024))
 
 
 @app.errorhandler(413)
