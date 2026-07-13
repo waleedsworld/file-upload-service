@@ -1,22 +1,195 @@
-# File Upload Service
+# DR0P — File Upload Service
 
-Flask API that accepts any file type and returns live URLs. Automatically handles long filenames and duplicates.
+A tiny, no-nonsense Flask service that takes **any** file you throw at it and hands back a clean, shareable link — instantly. It ships with a drag-and-drop web console (the *vault*), a JSON API for scripts and CI, automatic filename sanitizing, duplicate-name handling, and human-readable file sizes.
 
-## Endpoints
+No database. No cloud SDK. No sign-up. Just drop a file and get a URL. It's the file host equivalent of "here, hold this."
 
-### Upload File
+![DR0P upload console](docs/media/hero.png)
+
+---
+
+## Why you might want this
+
+- **You need a quick file link.** A screenshot, a build artifact, a PDF — upload it, copy the link, paste it into Slack. Done.
+- **You want it in a script.** One `curl` line uploads and returns JSON with the URL. Great for CI, cron jobs, or "email me the report" bots.
+- **You want to own it.** It's ~200 lines of readable Python. Self-host it anywhere Python runs.
+
+## Features
+
+- **Drag-and-drop console** — a keyboard-and-mouse-friendly web UI with live upload progress, image thumbnails, copy-link buttons, and one-click delete.
+- **Accepts any file type** — images, PDFs, zips, CSVs, whatever. Up to **100 MB** per file (configurable).
+- **Smart filenames** — filenames are sanitized (`secure_filename`), names longer than 100 chars get shortened with a stable hash, and duplicates are auto-numbered (`report.csv`, `report_1.csv`, `report_2.csv`).
+- **Clean JSON API** — `upload`, `list`, `download`, and `delete` endpoints. Everything a script needs.
+- **Human-readable metadata** — every file reports its size as `20.9 KB`, MIME type, and upload timestamp.
+- **Zero dependencies beyond Flask** — no database, no external services, uploads land in a plain `uploads/` folder.
+
+![Mobile view](docs/media/mobile.png)
+
+---
+
+## Quick start (for total beginners)
+
+You'll need **Python 3.9 or newer**. Check what you've got:
+
+```bash
+python3 --version
+```
+
+If that prints something like `Python 3.11.x`, you're good. If not, grab Python from [python.org](https://www.python.org/downloads/).
+
+Now, step by step — copy and paste each block:
+
+**1. Get the code and enter the folder**
+
+```bash
+git clone https://github.com/waleedsworld/file-upload-service.git
+cd file-upload-service
+```
+
+**2. Create a virtual environment** (a sandbox so this project's packages don't mess with the rest of your system)
+
+```bash
+python3 -m venv venv
+source venv/bin/activate        # Windows: venv\Scripts\activate
+```
+
+You'll know it worked when your prompt gets a little `(venv)` badge.
+
+**3. Install the two things it needs**
+
+```bash
+pip install -r requirements.txt
+```
+
+**4. Run it**
+
+```bash
+python app.py
+```
+
+You'll see Flask boot up. Open **http://localhost:5000** in your browser and you'll land on the DR0P console. Drag a file in. That's the whole thing.
+
+> Want a different port? `PORT=8080 python app.py`
+
+---
+
+## Using the API
+
+The web UI is just a friendly face over a plain HTTP API. Here's the API directly.
+
+### Upload a file
+
 ```bash
 curl -F "file=@yourfile.pdf" http://localhost:5000/upload
 ```
 
-### Download File
-```
-GET http://localhost:5000/files/<filename>
+```json
+{
+  "success": true,
+  "filename": "yourfile.pdf",
+  "original_filename": "yourfile.pdf",
+  "url": "http://localhost:5000/files/yourfile.pdf",
+  "size": 1024,
+  "size_human": "1.0 KB",
+  "mime": "application/pdf",
+  "is_image": false,
+  "uploaded_at": "2026-03-16T09:12:00+00:00"
+}
 ```
 
-## Features
-- Accepts any file extension
-- Max file size: 100MB
-- Long filenames (>100 chars) are automatically shortened with hash
-- Duplicate filenames get numbered suffix (file_1.txt, file_2.txt)
-- Secure filename sanitization
+### List everything you've uploaded
+
+```bash
+curl http://localhost:5000/api/files
+```
+
+Returns `{ "files": [ ... ], "count": N }`, newest first.
+
+### Download / view a file
+
+```
+GET /files/<filename>
+```
+
+### Delete a file
+
+```bash
+curl -X DELETE http://localhost:5000/files/yourfile.pdf
+```
+
+### Health check
+
+```bash
+curl http://localhost:5000/health
+# {"status": "healthy", "service": "file-upload-service"}
+```
+
+Full machine-readable endpoint list lives at `GET /api`.
+
+---
+
+## Endpoint cheat-sheet
+
+| Method   | Path                | What it does                              |
+| -------- | ------------------- | ----------------------------------------- |
+| `GET`    | `/`                 | The drag-and-drop web console             |
+| `POST`   | `/upload`           | Upload a file (multipart, field `file`)   |
+| `GET`    | `/api/files`        | List all files with metadata              |
+| `GET`    | `/files/<filename>` | Download / view a file                    |
+| `DELETE` | `/files/<filename>` | Delete a file                             |
+| `GET`    | `/health`           | Liveness probe                            |
+| `GET`    | `/api`              | JSON API reference                        |
+
+---
+
+## Running the tests
+
+The service ships with a small pytest suite covering uploads, listing, duplicate handling, download, delete, and the size formatter.
+
+```bash
+pip install pytest
+python -m pytest tests/ -q
+```
+
+```
+......                                                                   [100%]
+6 passed
+```
+
+---
+
+## Configuration
+
+A couple of knobs near the top of `app.py`:
+
+| Setting               | Default    | Meaning                                       |
+| --------------------- | ---------- | --------------------------------------------- |
+| `MAX_CONTENT_LENGTH`  | 100 MB     | Reject uploads larger than this               |
+| `MAX_FILENAME_LENGTH` | 100        | Names longer than this get hashed + shortened |
+| `UPLOAD_FOLDER`       | `uploads/` | Where files land on disk                      |
+| `PORT` (env)          | 5000       | Port the server binds to                      |
+
+---
+
+## How it's built
+
+- **Flask** for routing and the multipart parsing.
+- **Werkzeug's `secure_filename`** for path-traversal-safe names.
+- **A single `uploads/` directory** for storage — swap in S3/GCS later if you outgrow local disk.
+- **A dependency-free frontend** — one HTML template, vanilla JS, no build step.
+
+The whole app is one file (`app.py`) plus one template. Read it top to bottom in five minutes.
+
+---
+
+## Live demo
+
+Live demo — deploying soon.
+
+---
+
+## License
+
+MIT — do what you like with it.
+
+Built by **Waleed Ajmal**.
