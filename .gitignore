@@ -1,0 +1,14 @@
+# Runtime
+uploads/
+*.pyc
+__pycache__/
+
+# Virtualenvs
+venv/
+.venv/
+env/
+.agent-tmp/
+
+# OS cruft
+.DS_Store
+._*
