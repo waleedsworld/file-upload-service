@@ -19,9 +19,9 @@ It's the file host equivalent of "here, hold this."
 
 ## Demo
 
-![DR0P drag-and-drop demo](assets/demo.gif)
+![DR0P drag-and-drop demo](assets/demo.png)
 
-> `assets/demo.gif` is a placeholder — record a short screen capture of a drag-and-drop upload and drop it in at that path to replace it.
+The console mid-session: the dropzone up top, a populated vault below with an image thumbnail and typed file cards. See [`assets/`](assets/) for the active-drag and mobile captures.
 
 ---
 
@@ -251,13 +251,18 @@ The whole app is one file (`app.py`) plus one template. Read it top to bottom in
 file-upload-service/
 ├── app.py                 # the entire service
 ├── requirements.txt       # Flask + Werkzeug
+├── requirements-dev.txt   # pytest + tooling
+├── pytest.ini             # test configuration
 ├── templates/
 │   └── index.html         # drag-and-drop console (vanilla JS)
 ├── tests/
-│   └── test_app.py        # pytest suite
-├── docs/media/            # screenshots
-└── assets/
-    └── demo.gif           # demo capture (placeholder)
+│   ├── test_app.py        # core endpoint suite
+│   └── test_api.py        # extended API suite
+├── docs/media/            # README screenshots
+└── assets/                # demo captures of the console
+    ├── demo.png
+    ├── dropzone-active.png
+    └── mobile.png
 ```
 
 ---
