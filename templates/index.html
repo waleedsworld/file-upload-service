@@ -11,7 +11,7 @@
       --panel-2: #191e21;
       --line: #263034;
       --ink: #e8efe9;
-      --muted: #6f8079;
+      --muted: #8ea298;
       --accent: #b6ff3a;
       --accent-dim: #7fae2a;
       --danger: #ff5c5c;
@@ -20,6 +20,14 @@
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { height: 100%; }
+
+    /* visually hidden, still focusable / screen-reader accessible */
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+    /* consistent, visible keyboard focus */
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     body {
       background:
         radial-gradient(1100px 600px at 80% -10%, rgba(182,255,58,0.06), transparent 60%),
@@ -78,6 +86,7 @@
       overflow: hidden;
     }
     .drop:hover { border-color: var(--accent-dim); }
+    .drop:focus-within { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 3px; }
     .drop.drag {
       border-color: var(--accent); border-style: solid;
       background: linear-gradient(180deg, #172012, #131a10);
@@ -171,7 +180,35 @@
     footer a { color: var(--accent-dim); text-decoration: none; }
     footer a:hover { color: var(--accent); }
 
-    input[type=file] { display: none; }
+    /* input stays in the DOM & keyboard-focusable, just not visually rendered */
+    input[type=file] {
+      position: absolute; width: 1px; height: 1px; opacity: 0;
+      overflow: hidden; clip: rect(0, 0, 0, 0);
+    }
+
+    /* loading state for the vault while files are being fetched */
+    .loading {
+      grid-column: 1 / -1; text-align: center; color: var(--muted);
+      border: 1px dashed var(--line); border-radius: var(--radius);
+      padding: 40px 20px; font-size: 12.5px; letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+    .loading::after {
+      content: ""; display: inline-block; width: 8px; height: 8px; margin-left: 8px;
+      border-radius: 50%; background: var(--accent); vertical-align: middle;
+      animation: blink 1s steps(2, start) infinite;
+    }
+    @keyframes blink { 50% { opacity: 0.15; } }
+
+    /* respect users who prefer reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+      }
+      .drop.drag { transform: none; }
+    }
   </style>
 </head>
 <body>
@@ -181,23 +218,24 @@
         <div class="logo">DR<b>0</b>P</div>
         <div class="tag">file&nbsp;·&nbsp;upload&nbsp;·&nbsp;service</div>
       </div>
-      <div class="status"><span class="dot"></span> service online</div>
+      <div class="status"><span class="dot" aria-hidden="true"></span> service online</div>
     </header>
 
-    <label class="drop" id="drop">
-      <span class="corner tl"></span><span class="corner tr"></span>
-      <span class="corner bl"></span><span class="corner br"></span>
-      <span class="glyph">⇪</span>
+    <label class="drop" id="drop" for="fileInput">
+      <span class="corner tl" aria-hidden="true"></span><span class="corner tr" aria-hidden="true"></span>
+      <span class="corner bl" aria-hidden="true"></span><span class="corner br" aria-hidden="true"></span>
+      <span class="glyph" aria-hidden="true">⇪</span>
       <h2>Drag files here or <span>browse</span></h2>
       <p>Any file type · up to {{ max_size }}MB · you get a shareable link back instantly</p>
-      <input type="file" id="fileInput" multiple />
-      <div class="prog" id="prog"><i id="progBar"></i></div>
+      <span class="sr-only">Choose files to upload, any file type, up to {{ max_size }} megabytes each</span>
+      <input type="file" id="fileInput" multiple aria-label="Choose files to upload" />
+      <div class="prog" id="prog" role="progressbar" aria-hidden="true" aria-valuemin="0" aria-valuemax="100"><i id="progBar"></i></div>
     </label>
 
     <div class="meta-row">
       <span>endpoint: <b>POST /upload</b></span>
       <span>max: <b>{{ max_size }}MB</b></span>
-      <span id="lastLog">status: idle</span>
+      <span id="lastLog" role="status" aria-live="polite">status: idle</span>
     </div>
 
     <div class="files-head">
@@ -205,8 +243,8 @@
       <span class="count" id="count">0 files</span>
       <span class="count" id="total" style="color:var(--muted)"></span>
     </div>
-    <div class="grid" id="grid">
-      <div class="empty">No files yet. Drop something above to get started.</div>
+    <div class="grid" id="grid" aria-live="polite" aria-busy="false">
+      <div class="loading">Loading files</div>
     </div>
 
     <footer>
@@ -260,13 +298,23 @@
         const xhr = new XMLHttpRequest();
         xhr.open('POST', '/upload');
         prog.classList.add('on');
+        prog.setAttribute('aria-hidden', 'false');
         log(`uploading ${idx}/${total} — ${file.name}`);
         xhr.upload.onprogress = e => {
-          if (e.lengthComputable) progBar.style.width = (e.loaded / e.total * 100) + '%';
+          if (e.lengthComputable) {
+            const pct = Math.round(e.loaded / e.total * 100);
+            progBar.style.width = pct + '%';
+            prog.setAttribute('aria-valuenow', pct);
+          }
         };
         xhr.onload = () => {
           progBar.style.width = '100%';
-          setTimeout(() => { prog.classList.remove('on'); progBar.style.width = '0'; }, 400);
+          prog.setAttribute('aria-valuenow', '100');
+          setTimeout(() => {
+            prog.classList.remove('on');
+            progBar.style.width = '0';
+            prog.setAttribute('aria-hidden', 'true');
+          }, 400);
           if (xhr.status === 200) log(`stored ${file.name}`);
           else {
             try { log('error: ' + JSON.parse(xhr.responseText).error); }
@@ -274,7 +322,12 @@
           }
           resolve();
         };
-        xhr.onerror = () => { prog.classList.remove('on'); log('network error'); resolve(); };
+        xhr.onerror = () => {
+          prog.classList.remove('on');
+          prog.setAttribute('aria-hidden', 'true');
+          log('network error');
+          resolve();
+        };
         xhr.send(fd);
       });
     }
@@ -285,9 +338,20 @@
     }
 
     async function loadFiles() {
-      const res = await fetch('/api/files');
-      const data = await res.json();
-      const files = data.files || [];
+      grid.setAttribute('aria-busy', 'true');
+      let files;
+      try {
+        const res = await fetch('/api/files');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        files = data.files || [];
+      } catch (err) {
+        grid.setAttribute('aria-busy', 'false');
+        grid.innerHTML = '<div class="empty" role="alert">Could not load files. Check your connection and try again.</div>';
+        log('failed to load files');
+        return;
+      }
+      grid.setAttribute('aria-busy', 'false');
       count.textContent = files.length + (files.length === 1 ? ' file' : ' files');
       refreshStats();
       if (!files.length) {
@@ -298,16 +362,16 @@
         <div class="card">
           <div class="thumb">
             ${f.is_image
-              ? `<img src="${f.url}" alt="${f.filename}" loading="lazy" />`
-              : `<span class="ext">${extOf(f.filename)}</span>`}
+              ? `<img src="${f.url}" alt="Preview of ${f.filename}" loading="lazy" />`
+              : `<span class="ext" aria-hidden="true">${extOf(f.filename)}</span>`}
           </div>
           <div class="card-body">
             <div class="fname">${f.filename}</div>
             <div class="fmeta">${f.size_human} · ${f.mime.split('/')[0]}</div>
             <div class="card-actions">
-              <button class="btn copy" data-url="${f.url}">Copy link</button>
-              <a class="btn" href="${f.url}" target="_blank" rel="noopener">Open</a>
-              <button class="btn del" data-name="${f.filename}">Del</button>
+              <button class="btn copy" data-url="${f.url}" aria-label="Copy link to ${f.filename}">Copy link</button>
+              <a class="btn" href="${f.url}" target="_blank" rel="noopener" aria-label="Open ${f.filename} in a new tab">Open</a>
+              <button class="btn del" data-name="${f.filename}" aria-label="Delete ${f.filename}">Del</button>
             </div>
           </div>
         </div>`).join('');
